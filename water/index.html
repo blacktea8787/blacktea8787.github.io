@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>喝水紀錄</title>
-<meta name="claude:search" content="一個記錄每天喝水量的小工具，電腦與手機都能用。點選下方 50 到 250 毫升的杯子把水倒進大杯子，大杯子的水位會上升，旁邊顯示今日總量與每次喝的量，點小杯子可以取消。藍色水杯插畫風格，類似飲水提醒或補水追蹤 App。">
+<meta name="claude:search" content="一個記錄每天喝水量的小工具，電腦與手機都能用。點選下方 50 到 250 毫升的杯子，或按「自訂」輸入任意水量，把水倒進大杯子，大杯子的水位會上升，旁邊顯示今日總量與每次喝的量，點小杯子可以取消。藍色水杯插畫風格，類似飲水提醒或補水追蹤 App。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
@@ -61,7 +61,13 @@ h2{font-size:17px;margin:0 0 8px;font-weight:700}
 .bar.no{background:var(--line)}
 .day.today{color:var(--ink);font-weight:700}
 .picker{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:10px max(4vw,16px) max(12px,env(safe-area-inset-bottom))}
-.cups{max-width:1080px;margin:0 auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(6px,2vw,16px)}
+.cups{max-width:1080px;margin:0 auto;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(4px,1.6vw,16px)}
+.cup.own svg{opacity:.9}
+.cup.own .plus{font:900 26px/30px Nunito,sans-serif;color:var(--w2);height:42px;display:grid;place-items:center}
+:root[data-theme=dark] .cup.own .plus{color:var(--w1)}
+.quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.quick button{border:1px solid var(--line);background:var(--panel);border-radius:99px;padding:6px 12px;min-height:36px;cursor:pointer;font:800 14px Nunito,sans-serif}
+.err{color:var(--hot);font-size:13px;min-height:1.4em;margin:6px 0 0}
 .cup{display:grid;justify-items:center;align-content:end;gap:2px;min-height:96px;border:1.5px solid var(--line);background:var(--panel);border-radius:16px;padding:8px 4px 6px;cursor:pointer;transition:transform .12s,border-color .12s}
 .cup:hover{border-color:var(--w2)}
 .cup:focus-visible{outline:3px solid var(--w1);outline-offset:2px}
@@ -126,6 +132,13 @@ dialog .row .ok{background:var(--w2);color:#fff}
 
 <nav class="picker" aria-label="選擇這次喝的水量"><div class="cups" id="cups"></div></nav>
 <div class="toast" id="toast" role="status"><span id="toastMsg"></span><button id="undo" type="button">復原</button></div>
+<dialog id="own"><form method="dialog" id="ownForm">
+  <label for="ownIn">這次喝了多少 (mL)</label>
+  <input id="ownIn" type="number" inputmode="numeric" min="1" max="2000" step="1" value="300">
+  <div class="quick" id="quick"><button type="button" data-v="300">300</button><button type="button" data-v="350">350</button><button type="button" data-v="500">500</button><button type="button" data-v="600">600</button><button type="button" data-v="750">750</button></div>
+  <p class="err" id="ownErr" role="alert"></p>
+  <div class="row"><button type="button" id="ownCancel">取消</button><button class="ok" type="submit">加入</button></div>
+</form></dialog>
 <dialog id="dlg"><form method="dialog" id="goalForm">
   <label for="goalIn">每日目標 (mL)</label>
   <input id="goalIn" type="number" inputmode="numeric" min="200" max="6000" step="50">
@@ -145,10 +158,11 @@ const list=k=>st.days[k]||(st.days[k]=[]);
 const sum=k=>(st.days[k]||[]).reduce((a,b)=>a+b.ml,0);
 const hm=t=>{const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
 const P='M6 4 L34 4 L31 42 Q30.5 45 28 45 L12 45 Q9.5 45 9 42 Z';
-const cupSvg=(ml,w)=>{const h=Math.round(39*ml/250),u='c'+Math.random().toString(36).slice(2,8);
+const cupSvg=(ml,w)=>{const h=Math.round(39*Math.min(ml,250)/250),u='c'+Math.random().toString(36).slice(2,8);
   return `<svg viewBox="0 0 40 48" width="${w}" aria-hidden="true"><defs><clipPath id="${u}"><path d="${P}"/></clipPath></defs><g clip-path="url(#${u})"><rect x="0" y="${45-h}" width="40" height="${h}" fill="url(#wg)"/><rect x="0" y="${45-h}" width="40" height="2" fill="var(--w1)"/></g><path d="${P}" fill="none" stroke="var(--glass)" stroke-width="2.2" stroke-linejoin="round"/></svg>`};
 
-$('cups').innerHTML=SIZES.map(ml=>`<button class="cup" type="button" data-ml="${ml}" aria-label="喝 ${ml} 毫升">${cupSvg(ml,Math.round(30+ml/250*22))}<span>${ml}<small> mL</small></span></button>`).join('');
+$('cups').innerHTML=SIZES.map(ml=>`<button class="cup" type="button" data-ml="${ml}" aria-label="喝 ${ml} 毫升">${cupSvg(ml,Math.round(30+ml/250*22))}<span>${ml}<small> mL</small></span></button>`).join('')
+  +`<button class="cup own" type="button" id="ownBtn" aria-label="自己輸入水量"><span class="plus">+</span><span>自訂</span></button>`;
 
 let last=null,timer=0;
 function toast(msg,undo){last=undo;$('toastMsg').textContent=msg;$('toast').classList.add('on');clearTimeout(timer);timer=setTimeout(()=>{$('toast').classList.remove('on');last=null},5000)}
@@ -167,10 +181,22 @@ function render(){
   $('week').innerHTML=days.map((x,i)=>{const s=sum(dkey(x));return `<div class="day${i==6?' today':''}" title="${s} mL"><div class="bar${s<st.goal?' no':''}" style="height:${Math.max(3,s/mx*100)}%;${s&&s<st.goal?'background:color-mix(in srgb,var(--w1) 55%,var(--line))':''}"></div>${i==6?'今天':'日一二三四五六'[x.getDay()]}</div>`}).join('');
 }
 
-$('cups').addEventListener('click',e=>{const b=e.target.closest('.cup');if(!b)return;
-  const k=today(),ent={id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),ml:+b.dataset.ml,t:Date.now()};
+function drink(ml){
+  const k=today(),ent={id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),ml,t:Date.now()};
   list(k).push(ent);save();render();
-  toast(`+${ent.ml} mL`,()=>{st.days[k]=list(k).filter(x=>x.id!==ent.id)});});
+  toast(`+${ent.ml} mL`,()=>{st.days[k]=list(k).filter(x=>x.id!==ent.id)});}
+
+const own=$('own');
+$('cups').addEventListener('click',e=>{const b=e.target.closest('.cup');if(!b)return;
+  if(b.id==='ownBtn'){$('ownErr').textContent='';own.showModal();$('ownIn').focus();$('ownIn').select();return}
+  drink(+b.dataset.ml);});
+$('quick').addEventListener('click',e=>{const b=e.target.closest('button');if(b)$('ownIn').value=b.dataset.v;});
+$('ownCancel').addEventListener('click',()=>own.close());
+$('ownForm').addEventListener('submit',e=>{const v=Math.round(+$('ownIn').value);
+  if(!(v>=1&&v<=2000)){e.preventDefault();$('ownErr').textContent='請輸入 1 到 2000 之間的數字';return}
+  try{localStorage.setItem(KEY+'.own',v)}catch(_){}
+  drink(v);});
+try{const o=localStorage.getItem(KEY+'.own');if(o)$('ownIn').value=o}catch(_){}
 
 $('log').addEventListener('click',e=>{const b=e.target.closest('.pour');if(!b)return;
   const k=today(),L=list(k),i=L.findIndex(x=>x.id===b.dataset.id);if(i<0)return;
