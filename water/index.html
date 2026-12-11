@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>喝水紀錄</title>
+<meta name="claude:search" content="一個記錄每天喝水量的小工具，電腦與手機都能用。點選下方 50 到 250 毫升的杯子把水倒進大杯子，大杯子的水位會上升，旁邊顯示今日總量與每次喝的量，點小杯子可以取消。藍色水杯插畫風格，類似飲水提醒或補水追蹤 App。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday: calm, fresh, a little playful
+   IDEA a real drinking glass on a table, filled by pouring small cups into it
+   PICTURE the big glass with a moving water surface rising to today's total
+   COLOUR white / deep night ground, water blue #1677d2 to aqua #5cc8f2, coral #ff6b5e for remove
+   TYPE Nunito 900 for numbers + Noto Sans TC for words
+   LAYOUT laptop: glass left, total and today's cups right, size picker full width below; phone: total, glass, today, picker stuck to bottom */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#06182a);--ink:light-dark(#0c2238,#e8f4ff);--soft:light-dark(#5b6f84,#93abc4);--line:light-dark(#d5e3ef,#1d3a57);--panel:light-dark(#f2f8fd,#0b2440);--w1:light-dark(#5cc8f2,#3fb6ea);--w2:light-dark(#1677d2,#1260b0);--glass:light-dark(#9fbdd6,#5c84a8);--hot:#ff6b5e}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC","Nunito",system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit}
+.wrap{max-width:1080px;margin:0 auto;padding:clamp(20px,4vw,48px) max(4vw,16px) 160px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 16px;margin-bottom:12px}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:900}
+.date{color:var(--soft);font-weight:700}
+.main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(16px,4vw,48px);align-items:center}
+.glass{position:relative;aspect-ratio:200/230;max-height:min(58vh,460px);margin:0 auto;width:100%}
+.glass svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#water{transition:transform .9s cubic-bezier(.3,.8,.3,1)}
+.wave{animation:drift 4s linear infinite}
+.wave.b{animation-duration:6.5s;animation-direction:reverse}
+@keyframes drift{from{transform:translateX(0)}to{transform:translateX(-120px)}}
+@media(prefers-reduced-motion:reduce){.wave{animation:none}#water{transition:none}}
+.pct{font:900 clamp(26px,4vw,38px)/1 Nunito,sans-serif;fill:#fff;paint-order:stroke;stroke:var(--w2);stroke-width:5px}
+.total{font:900 clamp(44px,7vw,72px)/1 Nunito,sans-serif;letter-spacing:-.03em;white-space:nowrap}
+.total small{font-size:.4em;color:var(--soft);font-weight:800;letter-spacing:0}
+.goal{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 4px;color:var(--soft)}
+.goal button{border:1px solid var(--line);background:var(--panel);border-radius:99px;padding:6px 14px;min-height:36px;cursor:pointer;font-weight:700}
+.goal button:hover{border-color:var(--w2)}
+.left{color:var(--soft);font-weight:700;margin:0 0 18px}
+.left b{color:var(--w2)}
+:root[data-theme=dark] .left b{color:var(--w1)}
+h2{font-size:17px;margin:0 0 8px;font-weight:700}
+.log{display:flex;flex-wrap:wrap;gap:6px;min-height:96px;align-content:flex-start}
+.pour{display:grid;justify-items:center;gap:0;border:0;background:none;padding:6px 4px;border-radius:12px;cursor:pointer;width:64px;position:relative}
+.pour:hover,.pour:focus-visible{background:color-mix(in srgb,var(--hot) 12%,transparent);outline:none}
+.pour:hover .x,.pour:focus-visible .x{opacity:1}
+.pour svg{width:34px;height:42px}
+.pour .ml{font:800 15px/1.2 Nunito,sans-serif}
+.pour .t{font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums}
+.x{position:absolute;top:0;right:6px;width:18px;height:18px;border-radius:50%;background:var(--hot);color:#fff;font:900 13px/18px Nunito,sans-serif;opacity:.0;transition:opacity .15s}
+@media(hover:none){.x{opacity:.85}}
+.empty{color:var(--soft);padding:12px 0}
+.hint{font-size:13px;color:var(--soft);margin:8px 0 0}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-top:22px;align-items:end;height:96px}
+.day{display:grid;grid-template-rows:1fr auto;height:100%;justify-items:center;gap:4px;font-size:13px;color:var(--soft)}
+.bar{width:100%;max-width:28px;align-self:end;border-radius:6px 6px 3px 3px;background:linear-gradient(var(--w1),var(--w2));min-height:3px}
+.bar.no{background:var(--line)}
+.day.today{color:var(--ink);font-weight:700}
+.picker{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:10px max(4vw,16px) max(12px,env(safe-area-inset-bottom))}
+.cups{max-width:1080px;margin:0 auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(6px,2vw,16px)}
+.cup{display:grid;justify-items:center;align-content:end;gap:2px;min-height:96px;border:1.5px solid var(--line);background:var(--panel);border-radius:16px;padding:8px 4px 6px;cursor:pointer;transition:transform .12s,border-color .12s}
+.cup:hover{border-color:var(--w2)}
+.cup:focus-visible{outline:3px solid var(--w1);outline-offset:2px}
+.cup:active{transform:scale(.94)}
+.cup svg{height:auto}
+.cup span{font:800 16px/1.1 Nunito,sans-serif;white-space:nowrap}
+.cup span small{font-size:12px;color:var(--soft)}
+.toast{position:fixed;left:50%;bottom:130px;transform:translate(-50%,20px);opacity:0;pointer-events:none;background:var(--ink);color:var(--bg);padding:10px 10px 10px 18px;border-radius:99px;display:flex;gap:12px;align-items:center;transition:.2s;white-space:nowrap;font-weight:700}
+.toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.toast button{border:0;border-radius:99px;background:var(--w1);color:#06182a;padding:6px 14px;font-weight:800;cursor:pointer;min-height:36px}
+dialog{border:1px solid var(--line);border-radius:18px;background:var(--bg);color:var(--ink);padding:22px;max-width:min(92vw,360px)}
+dialog::backdrop{background:#0008}
+dialog label{display:block;font-weight:700;margin-bottom:8px}
+dialog input{font:800 20px Nunito,sans-serif;width:100%;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink)}
+dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+dialog .row button{border:0;border-radius:12px;padding:10px 18px;font-weight:700;cursor:pointer;background:var(--panel)}
+dialog .row .ok{background:var(--w2);color:#fff}
+@media(max-width:700px){
+.main{grid-template-columns:minmax(0,1fr)}
+.top{order:-1}
+.glass{max-height:38vh}
+.wrap{padding-bottom:150px}
+.cup{min-height:84px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>今天喝水了嗎</h1><div class="date" id="date"></div></header>
+  <div class="main">
+    <div class="glass" aria-hidden="true">
+      <svg viewBox="0 0 200 230">
+        <defs>
+          <clipPath id="in"><path d="M24 22 L176 22 L160 214 Q159 220 152 220 L48 220 Q41 220 40 214 Z"/></clipPath>
+          <linearGradient id="wg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--w1)"/><stop offset="1" stop-color="var(--w2)"/></linearGradient>
+        </defs>
+        <ellipse cx="100" cy="224" rx="78" ry="6" fill="var(--line)"/>
+        <g clip-path="url(#in)">
+          <rect x="0" y="0" width="200" height="230" fill="var(--panel)"/>
+          <g id="water" style="transform:translateY(230px)">
+            <path class="wave b" fill="var(--w1)" opacity=".55" d="M0 4 q15 -8 30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 V240 H0Z"/>
+            <path class="wave" fill="url(#wg)" d="M0 8 q15 -9 30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 V240 H0Z"/>
+          </g>
+          <path d="M150 30 L136 206" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".28"/>
+        </g>
+        <path d="M24 22 L176 22 L160 214 Q159 220 152 220 L48 220 Q41 220 40 214 Z" fill="none" stroke="var(--glass)" stroke-width="4" stroke-linejoin="round"/>
+        <ellipse cx="100" cy="22" rx="76" ry="7" fill="none" stroke="var(--glass)" stroke-width="3"/>
+        <text id="pct" class="pct" x="100" y="150" text-anchor="middle">0%</text>
+      </svg>
+    </div>
+    <div class="top">
+      <div class="total" id="total">0<small> / 2000 mL</small></div>
+      <div class="goal">每日目標 <button id="goalBtn" type="button">2000 mL 修改</button></div>
+      <p class="left" id="left"></p>
+      <h2>今天喝的</h2>
+      <div class="log" id="log"></div>
+      <p class="hint">點小杯子可以取消那一次</p>
+      <div class="week" id="week" aria-label="近 7 天"></div>
+    </div>
+  </div>
+</div>
+
+<nav class="picker" aria-label="選擇這次喝的水量"><div class="cups" id="cups"></div></nav>
+<div class="toast" id="toast" role="status"><span id="toastMsg"></span><button id="undo" type="button">復原</button></div>
+<dialog id="dlg"><form method="dialog" id="goalForm">
+  <label for="goalIn">每日目標 (mL)</label>
+  <input id="goalIn" type="number" inputmode="numeric" min="200" max="6000" step="50">
+  <div class="row"><button type="button" id="cancel">取消</button><button class="ok" type="submit">儲存</button></div>
+</form></dialog>
+
+<script>
+{
+const KEY='water.v1', SIZES=[50,100,150,200,250];
+const $=id=>document.getElementById(id);
+let st={goal:2000,days:{}};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.days)st=Object.assign(st,s)}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const dkey=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const today=()=>dkey(new Date());
+const list=k=>st.days[k]||(st.days[k]=[]);
+const sum=k=>(st.days[k]||[]).reduce((a,b)=>a+b.ml,0);
+const hm=t=>{const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const P='M6 4 L34 4 L31 42 Q30.5 45 28 45 L12 45 Q9.5 45 9 42 Z';
+const cupSvg=(ml,w)=>{const h=Math.round(39*ml/250),u='c'+Math.random().toString(36).slice(2,8);
+  return `<svg viewBox="0 0 40 48" width="${w}" aria-hidden="true"><defs><clipPath id="${u}"><path d="${P}"/></clipPath></defs><g clip-path="url(#${u})"><rect x="0" y="${45-h}" width="40" height="${h}" fill="url(#wg)"/><rect x="0" y="${45-h}" width="40" height="2" fill="var(--w1)"/></g><path d="${P}" fill="none" stroke="var(--glass)" stroke-width="2.2" stroke-linejoin="round"/></svg>`};
+
+$('cups').innerHTML=SIZES.map(ml=>`<button class="cup" type="button" data-ml="${ml}" aria-label="喝 ${ml} 毫升">${cupSvg(ml,Math.round(30+ml/250*22))}<span>${ml}<small> mL</small></span></button>`).join('');
+
+let last=null,timer=0;
+function toast(msg,undo){last=undo;$('toastMsg').textContent=msg;$('toast').classList.add('on');clearTimeout(timer);timer=setTimeout(()=>{$('toast').classList.remove('on');last=null},5000)}
+
+function render(){
+  const k=today(),L=list(k),tot=sum(k),g=st.goal,p=Math.min(tot/g,1);
+  const d=new Date();$('date').textContent=`${d.getMonth()+1} 月 ${d.getDate()} 日 星期${'日一二三四五六'[d.getDay()]}`;
+  $('total').innerHTML=`${tot}<small> / ${g} mL</small>`;
+  $('goalBtn').textContent=`${g} mL・修改`;
+  $('left').innerHTML=tot>=g?`<b>達標了！</b>多喝了 ${tot-g} mL`:`還差 <b>${g-tot} mL</b>，大約 ${Math.ceil((g-tot)/250)} 杯 250 mL`;
+  $('water').style.transform=`translateY(${(226-200*p).toFixed(1)}px)`;
+  const pt=$('pct');pt.textContent=Math.round(tot/g*100)+'%';pt.setAttribute('y',p>.45?150:Math.max(60,226-200*p-14));
+  $('log').innerHTML=L.length?L.map(e=>`<button class="pour" type="button" data-id="${e.id}" aria-label="取消 ${hm(e.t)} 的 ${e.ml} 毫升">${cupSvg(e.ml,34)}<span class="ml">${e.ml}</span><span class="t">${hm(e.t)}</span><span class="x">×</span></button>`).join(''):'<div class="empty">還沒喝水，點下面的杯子開始記錄</div>';
+  const days=[...Array(7)].map((_,i)=>{const x=new Date();x.setDate(x.getDate()-6+i);return x});
+  const mx=Math.max(st.goal,...days.map(x=>sum(dkey(x))));
+  $('week').innerHTML=days.map((x,i)=>{const s=sum(dkey(x));return `<div class="day${i==6?' today':''}" title="${s} mL"><div class="bar${s<st.goal?' no':''}" style="height:${Math.max(3,s/mx*100)}%;${s&&s<st.goal?'background:color-mix(in srgb,var(--w1) 55%,var(--line))':''}"></div>${i==6?'今天':'日一二三四五六'[x.getDay()]}</div>`}).join('');
+}
+
+$('cups').addEventListener('click',e=>{const b=e.target.closest('.cup');if(!b)return;
+  const k=today(),ent={id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),ml:+b.dataset.ml,t:Date.now()};
+  list(k).push(ent);save();render();
+  toast(`+${ent.ml} mL`,()=>{st.days[k]=list(k).filter(x=>x.id!==ent.id)});});
+
+$('log').addEventListener('click',e=>{const b=e.target.closest('.pour');if(!b)return;
+  const k=today(),L=list(k),i=L.findIndex(x=>x.id===b.dataset.id);if(i<0)return;
+  const [ent]=L.splice(i,1);save();render();
+  toast(`已取消 ${ent.ml} mL`,()=>{list(k).splice(i,0,ent)});});
+
+$('undo').addEventListener('click',()=>{if(last){last();last=null;save();render()}$('toast').classList.remove('on')});
+
+const dlg=$('dlg');
+$('goalBtn').addEventListener('click',()=>{$('goalIn').value=st.goal;dlg.showModal();$('goalIn').select()});
+$('cancel').addEventListener('click',()=>dlg.close());
+$('goalForm').addEventListener('submit',()=>{const v=Math.round(+$('goalIn').value);if(v>=200&&v<=6000){st.goal=v;save();render()}});
+
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
+setInterval(render,60000);
+render();
+}
+</script>
+</body>
+</html>
